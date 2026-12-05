@@ -10,6 +10,11 @@
 //
 // Item fields: key (hyprctl path), lua (table path), type, min/max/step,
 // unit, and needs (key of a bool that must be on for the row to be live).
+// An enum with optionsFrom: "hyprland" takes its choices from Hyprland's own
+// description of the option (hyprctl descriptions), so a variant Hyprland
+// adds shows up without a release here. since names the Hyprland that brought
+// an option in; on an older one the row says so instead of writing a key the
+// config would reject.
 // Slider bounds are comfortable ranges, not Hyprland's limits — Panel.qml
 // widens a track when the live value sits outside it.
 
@@ -173,6 +178,11 @@ var SECTIONS = [
     blurb: "Background blur behind translucent windows. Costs GPU.",
     items: [
       item("decoration:blur:enabled", "Blur", "Master switch for all blur.", "bool"),
+      item("decoration:blur:variant", "Style", "Kawase is the classic blur. The rest lay a material over it, at a GPU cost; some animate.", "enum",
+           { numeric: true, control: "dropdown", optionsFrom: "hyprland", options: [], since: "0.57",
+             needs: "decoration:blur:enabled" }),
+      item("decoration:blur:proportional", "Follow transparency", "Blur more behind the more opaque parts of a window, instead of evenly.", "bool",
+           { since: "0.57", needs: "decoration:blur:enabled" }),
       item("decoration:blur:size", "Size", "Blur radius.", "int",
            { min: 1, max: 20, needs: "decoration:blur:enabled" }),
       item("decoration:blur:passes", "Passes", "More passes is smoother and slower. 3 is a good ceiling.", "int",
@@ -223,6 +233,21 @@ var SECTIONS = [
            { min: 0, max: 50, unit: "px", needs: "decoration:glow:enabled" }),
       item("decoration:glow:render_power", "Falloff", "How sharply the glow fades out.", "int",
            { min: 1, max: 4, needs: "decoration:glow:enabled" })
+    ]
+  },
+  {
+    id: "wobble",
+    icon: "󰞍",
+    title: "Wobble",
+    blurb: "Windows flex like jelly while you move or resize them.",
+    items: [
+      item("decoration:wobble:enabled", "Wobble", "Master switch for the wobble.", "bool", { since: "0.57" }),
+      item("decoration:wobble:intensity", "Intensity", "How far a window bends.", "float",
+           { min: 0.0, max: 1.0, step: 0.05, decimals: 2, since: "0.57", needs: "decoration:wobble:enabled" }),
+      item("decoration:wobble:stiffness", "Stiffness", "How hard a window springs back. Higher is tighter.", "int",
+           { min: 20, max: 600, step: 10, since: "0.57", needs: "decoration:wobble:enabled" }),
+      item("decoration:wobble:damping", "Damping", "How quickly the wobble settles. Lower keeps it going.", "int",
+           { min: 1, max: 40, since: "0.57", needs: "decoration:wobble:enabled" })
     ]
   },
   {
@@ -300,6 +325,28 @@ function itemFor(key) {
   for (var i = 0; i < items.length; i++)
     if (items[i].key === key) return items[i]
   return null
+}
+
+// Hyprland's choices for an enum, from `hyprctl descriptions -j`, whose map is
+// a list of one-key objects ({ "frost": 1 }). Ordered by value, named the way
+// a menu would name them.
+function hyprlandOptions(descriptions, key) {
+  var list = []
+  try { list = JSON.parse(descriptions) } catch (e) { return [] }
+  if (!Array.isArray(list)) return []
+  for (var i = 0; i < list.length; i++) {
+    if (!list[i] || list[i].name !== key || !Array.isArray(list[i].map)) continue
+    var out = []
+    for (var j = 0; j < list[i].map.length; j++) {
+      var entry = list[i].map[j]
+      for (var name in entry) {
+        var label = String(name).replace(/_/g, " ")
+        out.push({ value: Number(entry[name]), label: label.charAt(0).toUpperCase() + label.slice(1) })
+      }
+    }
+    return out.sort(function(a, b) { return a.value - b.value })
+  }
+  return []
 }
 
 // Everything `hyprctl getoption` can answer for, i.e. all but the synthetics.

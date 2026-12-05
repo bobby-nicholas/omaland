@@ -40,6 +40,8 @@ Item {
   property var effective: ({})          // what Hyprland reports right now
   property var animationBaseline: []    // Omarchy's shipped animation set
   property bool animationsUnreadable: false  // the block has animations at no measurable speed
+  property bool optionsRead: false      // Hyprland answered getoption at all
+  property var hyprOptions: ({})        // enum choices Hyprland describes itself
 
   // Kept apart so reloading one file can't drop the other's keys.
   property var diskConfig: ({})
@@ -96,6 +98,7 @@ Item {
     defaultsFile.reload()
     layoutFile.reload()
     scanToggles()
+    describeProc.running = true
     refresh()
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
@@ -155,6 +158,17 @@ Item {
       }
     }
     root.effective = next
+    root.optionsRead = Object.keys(next).length > 0
+  }
+
+  // An option this Hyprland doesn't know comes back from getoption as an
+  // error, not a value. Writing it would only earn a config error.
+  function supported(item) {
+    return item.synthetic === true || !root.optionsRead || root.effective[item.key] !== undefined
+  }
+
+  function optionsFor(item) {
+    return root.hyprOptions[item.key] || item.options || []
   }
 
   // --------------------------------------------------------------- values
@@ -176,6 +190,7 @@ Item {
   }
 
   function descriptionFor(item) {
+    if (!supported(item) && item.since) return "Needs Hyprland " + item.since + " or later."
     if (handsOff(item) && item.handoffDescription) return item.handoffDescription
     return item.description
   }
@@ -194,13 +209,18 @@ Item {
     if (item.type === "bool") return false
     // An enum must never fall back to a number — it would be written out as an
     // option name that doesn't exist.
-    if (item.type === "enum") return (item.options && item.options.length > 0) ? item.options[0].value : ""
+    if (item.type === "enum") {
+      var choices = optionsFor(item)
+      return choices.length > 0 ? choices[0].value : ""
+    }
     return 0
   }
 
   function isAvailable(item) {
     if (item.key === Schema.ANIMATION_SPEED_KEY && root.animationsUnreadable) return false
     if (lockFor(item.key) !== "") return false
+    if (!supported(item)) return false
+    if (item.type === "enum" && optionsFor(item).length === 0) return false
     if (!item.needs || item.needsValue !== undefined) return true
     var dep = Schema.itemFor(item.needs)
     return dep ? valueFor(dep) === true : true
@@ -357,7 +377,7 @@ Item {
       return
     }
     if (item.type === "enum") {
-      var options = item.options || []
+      var options = optionsFor(item)
       if (options.length === 0) return
       var at = 0
       for (var i = 0; i < options.length; i++)
@@ -444,6 +464,25 @@ Item {
         // The block was parsed before the baseline landed, so its multiplier
         // could not be measured yet.
         configFile.reload()
+      }
+    }
+  }
+
+  // Choices Hyprland lists for its own enums, read rather than copied here.
+  Process {
+    id: describeProc
+    command: ["hyprctl", "-j", "descriptions"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var next = {}
+        var items = Schema.allItems()
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].optionsFrom !== "hyprland") continue
+          var choices = Schema.hyprlandOptions(text, items[i].key)
+          if (choices.length > 0) next[items[i].key] = choices
+        }
+        root.hyprOptions = next
       }
     }
   }
@@ -863,6 +902,7 @@ Item {
                 modified: root.isModified(modelData.key)
                 available: root.isAvailable(modelData)
                 description: root.descriptionFor(modelData)
+                options: root.optionsFor(modelData)
                 lockedBy: root.lockFor(modelData.key)
                 hasCursor: root.cursorIndex === index
                 foreground: root.foreground

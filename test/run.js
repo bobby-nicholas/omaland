@@ -17,7 +17,8 @@ function load(file, exports) {
 }
 
 const Schema = load("Schema.js", [
-  "SECTIONS", "ANIMATION_SPEED_KEY", "allItems", "itemFor", "queryKeys", "quantize", "toggleLabel"
+  "SECTIONS", "ANIMATION_SPEED_KEY", "allItems", "itemFor", "queryKeys", "quantize", "toggleLabel",
+  "hyprlandOptions"
 ])
 const Lua = load("LuaConfig.js", [
   "renderBlock", "renderConfigBody", "renderWindowsBody", "renderPreview",
@@ -115,12 +116,29 @@ check("every `needsValue` names a real option of a real enum", Schema.allItems()
 
 const forceSplit = Schema.itemFor("dwindle:force_split")
 eq("numeric enum stays a number", Schema.quantize(forceSplit, "2"), 2)
+
+// Hyprland 0.57's blur styles: the choices come from Hyprland, not from here.
+const descriptions = JSON.stringify([
+  { name: "decoration:blur:size", map: null },
+  { name: "decoration:blur:variant", map: [{ haze: 10 }, { heat_shimmer: 7 }, { frost: 1 }, { kawase: 0 }] }
+])
+eq("an enum's choices are read from Hyprland's own description",
+   Schema.hyprlandOptions(descriptions, "decoration:blur:variant"),
+   [{ value: 0, label: "Kawase" }, { value: 1, label: "Frost" }, { value: 7, label: "Heat shimmer" }, { value: 10, label: "Haze" }])
+eq("an option with no map has no choices", Schema.hyprlandOptions(descriptions, "decoration:blur:size"), [])
+eq("unreadable descriptions give no choices", Schema.hyprlandOptions("no such thing", "decoration:blur:variant"), [])
+const variant = Schema.itemFor("decoration:blur:variant")
+check("the blur style keeps no list of its own", variant.optionsFrom === "hyprland" && variant.options.length === 0)
+check("the blur style writes Hyprland's number", Lua.renderConfigBody({ "decoration:blur:variant": Schema.quantize(variant, "8") })
+      .indexOf("variant = 8") !== -1)
+check("options newer than 0.56 say which Hyprland they need", ["decoration:blur:variant", "decoration:blur:proportional",
+      "decoration:wobble:enabled", "decoration:wobble:intensity"].every(function(k) { return Schema.itemFor(k).since === "0.57" }))
 check("numeric enum renders unquoted",
-      Lua.renderConfigBody({ "dwindle:force_split": 2 }, baseline).indexOf("force_split = 2,") !== -1)
+      Lua.renderConfigBody({ "dwindle:force_split": 2 }).indexOf("force_split = 2,") !== -1)
 eq("numeric enum round trips",
-   readBlock(Lua.applyBlock("", Lua.renderConfigBody({ "dwindle:force_split": 0 }, baseline))).overrides["dwindle:force_split"], 0)
+   readBlock(Lua.applyBlock("", Lua.renderConfigBody({ "dwindle:force_split": 0 }))).overrides["dwindle:force_split"], 0)
 check("string enums still quote",
-      Lua.renderConfigBody({ "master:orientation": "top" }, baseline).indexOf('orientation = "top"') !== -1)
+      Lua.renderConfigBody({ "master:orientation": "top" }).indexOf('orientation = "top"') !== -1)
 
 // hyprctl is asked only about real options; synthetics are backed by emitted
 // Lua and must stay out of the getoption batch.
@@ -160,7 +178,7 @@ check("enum renders as a quoted Lua string", body.indexOf('layout = "scrolling"'
 check("booleans render bare", body.indexOf("enabled = true") !== -1)
 check("nested tables nest", /blur = \{[\s\S]*size = 6/.test(body))
 
-eq("empty override set renders nothing", Lua.renderConfigBody({}, baseline), "")
+eq("empty override set renders nothing", Lua.renderConfigBody({}), "")
 
 const opaque = Lua.renderWindowsBody({ "omaland:opaque_windows": true })
 check("opaque toggle uses Omarchy's o.window helper",
@@ -169,7 +187,7 @@ check("opaque rule is detected by the harness", readSource(opaque).opaque === tr
 check("a plain config block is not read as opaque", readSource("hl.config({ general = { gaps_in = 1 } })").opaque === false)
 eq("opaque toggle off emits nothing", Lua.renderWindowsBody({ "omaland:opaque_windows": false }), "")
 eq("window rules stay out of the looknfeel body",
-   Lua.renderConfigBody({ "omaland:opaque_windows": true }, baseline), "")
+   Lua.renderConfigBody({ "omaland:opaque_windows": true }), "")
 eq("config settings stay out of the hyprland body",
    Lua.renderWindowsBody({ "decoration:rounding": 12 }), "")
 console.log("\nMedia opacity")
