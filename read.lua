@@ -11,6 +11,7 @@
 --   a  <leaf>  <enabled>  <speed>  <bezier>  <style>   an hl.animation leaf
 --   w  <match>  <opacity>                              a window rule opacity
 --   t  <match>  <tag>                                  a window rule tag change
+--   s  <multiplier>                                    the block's animation speed
 --
 -- <match> is the class pattern, or tag:<name>.
 --
@@ -19,6 +20,15 @@
 --
 -- Omarchy's toggle files require its shared modules (default.hypr.glass), so
 -- those resolve against OMARCHY_PATH the way Hyprland's own loader does.
+--
+-- Any hl or o function without a stub here is a silent no-op returning nil,
+-- so a helper Omarchy adds (hl.get_config in 4.6's looknfeel.lua,
+-- o.software_rendering_defaults in its Glassy presets) can't stop a read.
+-- nil is also the answer a guarded call wants: hl.get_config(x) ~= nil skips
+-- an option the reader doesn't need, and a nil predicate takes the path a
+-- session with a GPU takes.
+-- The flip side: `if o.some_helper then` sees every helper as present. Omaland's
+-- own blocks branch that way only where both paths record the same thing.
 
 local omarchy = os.getenv("OMARCHY_PATH")
 if omarchy == nil or omarchy == "" then omarchy = "/usr/share/omarchy" end
@@ -47,6 +57,9 @@ local function walk(t, prefix)
   end
 end
 
+local function ignore() end
+local unstubbed = { __index = function() return ignore end }
+
 local function selector(match)
   if type(match) == "string" then return match end
   if type(match) ~= "table" then return "" end
@@ -72,6 +85,7 @@ hl = {
   workspace_rule = function() end,
   on = function() end,
 }
+setmetatable(hl, unstubbed)
 
 o = {
   window = function(match, rules)
@@ -81,6 +95,7 @@ o = {
   end,
   bind = function() end,
 }
+setmetatable(o, unstubbed)
 
 local source, name
 if arg[1] == "-e" then
@@ -105,6 +120,12 @@ local ok, runErr = pcall(chunk)
 if not ok then
   io.stderr:write(tostring(runErr))
   os.exit(1)
+end
+
+-- The animation multiplier an Omaland block keeps in a global, so Hyprland
+-- can scale Omarchy's own animations by it on every load (LuaConfig.js).
+if type(omaland_animation_speed) == "number" then
+  emit("s", omaland_animation_speed)
 end
 
 print(table.concat(out, "\n"))

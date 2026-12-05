@@ -137,7 +137,7 @@ var SECTIONS = [
       // so without this switch the sliders top out at 0.985 rather than 1.
       item(OPAQUE_WINDOWS_KEY, "Full opacity", "", "bool",
            { synthetic: true, fallback: false,
-             handoffDescription: "Omarchy's Appearance › Window Opacity › Opaque. Terminals go solid too." }),
+             handoffDescription: "Omarchy's Appearance › Windows › Window Opacity › Opaque. Terminals go solid too." }),
       item("decoration:active_opacity", "Focused", "Opacity of the focused window.", "float",
            { min: 0.3, max: 1.0, step: 0.01, decimals: 2 }),
       item("decoration:inactive_opacity", "Unfocused", "Opacity of every other window.", "float",
@@ -272,11 +272,13 @@ var SECTIONS = [
 // only names where to change it back. A toggle missing here still locks its
 // options, under its file name.
 var APPEARANCE_TOGGLES = {
-  "corners-sharp": "Appearance › Window Corners › Sharp",
-  "corners-rounded": "Appearance › Window Corners › Rounded",
+  "corners-sharp": "Appearance › Windows › Window Corners › Sharp",
+  "corners-rounded": "Appearance › Windows › Window Corners › Rounded",
   "window-no-gaps": "Appearance › Windows › Window Gaps Off",
-  "window-glassy": "Appearance › Window Opacity › Glassy",
-  "bar-glassy": "Appearance › Menu Bar › Glassy Bar",
+  "window-glassy": "Appearance › Windows › Window Opacity › Glassy",
+  "bar-glassy": "Appearance › Menu Bar › Bar Background › Glassy Bar",
+  // The dock turns it on for Auto as well as Glassy, whenever it is shown.
+  "dock-glassy": "Appearance › Dock › Dock Background",
   "no-animations": "Appearance › Animations Off"
 }
 var WORKSPACE_LAYOUT_LOCK = "Appearance › Workspace Layout"
