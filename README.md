@@ -40,11 +40,16 @@ first to undo them too.
 | **Corners** | rounding, roundness curve |
 | **Opacity** | full opacity, focused, unfocused, fullscreen, opaque apps stay opaque |
 | **Dimming** | dim unfocused, strength, special workspace, dim around, dim behind modals |
-| **Blur** | enabled, size, passes, noise, contrast, brightness, vibrancy, x-ray, special, popups |
+| **Blur** | enabled, style, follow transparency, size, passes, noise, contrast, brightness, vibrancy, x-ray, special, popups |
 | **Shadow** | enabled, range, falloff, scale, sharp |
 | **Glow** | enabled, range, falloff |
+| **Wobble** | enabled, intensity, stiffness, damping |
 | **Animations** | enabled, wrap workspaces, speed multiplier |
 | **Groups** | group bar height, font size, titles, indicator, rounding, gradients, stacked |
+
+Blur style, follow transparency and wobble are new in Hyprland 0.57. On an
+older Hyprland their rows say so and write nothing. The blur styles listed are
+the ones Hyprland describes for itself, so a style it adds shows up here too.
 
 Colors are absent on purpose: Omarchy themes own `general:col:*` from a file
 that loads before `looknfeel.lua`, so writing them here would pin your borders

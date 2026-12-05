@@ -13,6 +13,7 @@ Item {
 
   required property var item
   property var value: 0
+  property var options: item.options || []
   property bool modified: false
   property bool available: true
   property string description: item.description
@@ -31,6 +32,8 @@ Item {
 
   readonly property bool isBool: item.type === "bool"
   readonly property bool isEnum: item.type === "enum"
+  // A long list of choices (Hyprland's blur styles) won't fit as buttons.
+  readonly property bool isDropdown: isEnum && item.control === "dropdown"
   readonly property bool isSlider: item.type === "int" || item.type === "float"
 
   // Widen rather than clamp when the live value sits outside the schema range.
@@ -176,9 +179,23 @@ Item {
       onReleased: function(v) { root.committed(v) }
     }
 
+    Dropdown {
+      visible: root.isDropdown
+      showLabel: false
+      width: Math.min(Style.space(150), control.width - undoButton.width - Style.spacing.lg)
+      options: root.options
+      value: String(root.value)
+      hasCursor: root.hasCursor
+      foreground: root.foreground
+      accent: root.accent
+      fontFamily: root.fontFamily
+      anchors.verticalCenter: parent.verticalCenter
+      onChanged: function(v) { root.committed(v) }
+    }
+
     ButtonGroup {
-      visible: root.isEnum
-      options: root.item.options || []
+      visible: root.isEnum && !root.isDropdown
+      options: root.options
       value: String(root.value)
       foreground: root.foreground
       accent: root.accent
