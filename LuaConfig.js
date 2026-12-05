@@ -82,34 +82,52 @@ function renderConfig(overrides) {
   return "hl.config(" + renderTable(tree, 0) + ")"
 }
 
+// The animation multiplier lives in a global, the way Omarchy's own
+// hyprland.lua switches (omarchy_default_bindings) do, and the block runs
+// Omarchy's shipped looknfeel.lua again with every hl.animation scaled by it
+// and everything else ignored. So the speeds are always Omarchy's current
+// ones: a release that retimes its animations keeps the user's multiplier
+// rather than pinning the old timings. read.lua reports the global back.
+//
 // Hyprland's third animation field is a duration in deciseconds, so a faster
-// animation is a smaller number: duration = base / multiplier.
-function renderAnimations(baseline, multiplier) {
-  if (!baseline || baseline.length === 0) return ""
+// animation is a smaller number: duration = base / multiplier. pcall, so an
+// Omarchy file this can't run leaves its animations as they are instead of
+// failing the user's config.
+var SPEED_GLOBAL = "omaland_animation_speed"
+
+function renderAnimations(multiplier) {
   var m = Number(multiplier)
   if (!isFinite(m) || m <= 0) return ""
-  var lines = []
-  for (var i = 0; i < baseline.length; i++) {
-    var leaf = baseline[i]
-    var parts = ['leaf = "' + leaf.leaf + '"', "enabled = " + (leaf.enabled ? "true" : "false")]
-    if (leaf.enabled) {
-      if (leaf.speed !== undefined && leaf.speed !== null)
-        parts.push("speed = " + luaNumber(Math.round(Math.max(0.01, leaf.speed / m) * 100) / 100))
-      if (leaf.bezier) parts.push('bezier = "' + leaf.bezier + '"')
-      if (leaf.style) parts.push('style = "' + leaf.style + '"')
-    }
-    lines.push("hl.animation({ " + parts.join(", ") + " })")
-  }
-  return lines.join("\n")
+  return [
+    "-- Omarchy's own animations, at " + luaNumber(m) + "x their speed. Read from Omarchy",
+    "-- each time Hyprland loads, so a release that retimes them keeps this.",
+    SPEED_GLOBAL + " = " + luaNumber(m),
+    "do",
+    "  local ignore = function() end",
+    "  local skip = { __index = function() return ignore end }",
+    "  local env = setmetatable({",
+    "    hl = setmetatable({",
+    "      animation = function(leaf)",
+    "        if leaf.speed then leaf.speed = math.max(0.01, leaf.speed / " + SPEED_GLOBAL + ") end",
+    "        hl.animation(leaf)",
+    "      end,",
+    "    }, skip),",
+    "    o = setmetatable({}, skip),",
+    "  }, { __index = _G })",
+    '  local file = package.searchpath("default.hypr.looknfeel", package.path)',
+    '  local chunk = file and loadfile(file, "t", env)',
+    "  if chunk then pcall(chunk) end",
+    "end"
+  ].join("\n")
 }
 
-function renderConfigBody(overrides, baseline) {
+function renderConfigBody(overrides) {
   var chunks = []
   var config = renderConfig(overrides)
   if (config) chunks.push(config)
 
   if (overrides[ANIMATION_SPEED_KEY] !== undefined) {
-    var animations = renderAnimations(baseline, Number(overrides[ANIMATION_SPEED_KEY]))
+    var animations = renderAnimations(overrides[ANIMATION_SPEED_KEY])
     if (animations) chunks.push(animations)
   }
   return chunks.join("\n\n")
@@ -186,9 +204,9 @@ function renderWindowsBody(overrides) {
 }
 
 // Everything Omaland currently asserts, in one chunk, for `hyprctl eval`.
-function renderPreview(overrides, baseline) {
+function renderPreview(overrides) {
   var parts = []
-  var config = renderConfigBody(overrides, baseline)
+  var config = renderConfigBody(overrides)
   var windows = renderWindowsBody(overrides)
   if (config) parts.push(config)
   if (windows) parts.push(windows)
@@ -212,8 +230,10 @@ function renderBlock(body) {
 //   a  <leaf>  <enabled>  <speed>  <bezier>  <style>
 //   w  <match>  <opacity>
 //   t  <match>  <tag>
+//   s  <multiplier>
 function parseHarness(stdout) {
-  var result = { overrides: {}, animations: [], opaque: false, mediaTagged: false, mediaOverride: false }
+  var result = { overrides: {}, animations: [], animationSpeed: undefined,
+                 opaque: false, mediaTagged: false, mediaOverride: false }
   var lines = String(stdout || "").split("\n")
 
   for (var i = 0; i < lines.length; i++) {
@@ -235,20 +255,25 @@ function parseHarness(stdout) {
       else if (f[1] === "tag:" + MEDIA_TAG) result.mediaOverride = true
     } else if (f[0] === "t" && f.length >= 3) {
       if (f[2] === "+" + MEDIA_TAG) result.mediaTagged = true
+    } else if (f[0] === "s" && f.length >= 2) {
+      var m = Number(f[1])
+      if (isFinite(m) && m > 0) result.animationSpeed = m
     }
   }
   return result
 }
 
-// The multiplier is whatever the block's animations are scaled by, measured
-// against the shipped baseline on a leaf both define.
+// The multiplier of a block from before SPEED_GLOBAL, which held each leaf's
+// speed outright: whatever its animations are scaled by against Omarchy's
+// current shipped set, on a leaf both define. To the hundredth, so carrying it
+// over keeps the motion the user has now.
 function animationSpeedFrom(animations, baseline) {
   for (var i = 0; i < baseline.length; i++) {
     var base = baseline[i]
     if (!base.speed) continue
     for (var j = 0; j < animations.length; j++) {
       if (animations[j].leaf !== base.leaf || !animations[j].speed) continue
-      return Math.round((base.speed / animations[j].speed) * 20) / 20
+      return Math.round((base.speed / animations[j].speed) * 100) / 100
     }
   }
   return undefined
@@ -304,15 +329,49 @@ function migrateWindowsBlock(text, omarchyOwnsOpacity) {
 // and every `k` record after an `active` line belongs to that toggle. Omarchy
 // loads toggles in sorted order, as the scan walks them, so when two set the
 // same option the later one holds it.
+// Blocks from before SPEED_GLOBAL list each leaf's speed outright, measured
+// off the Omarchy that wrote them, so a release that retimes its animations
+// leaves them behind. Swapped for the form that reads Omarchy's at load time,
+// at the multiplier they hold against the Omarchy now installed, which keeps
+// the motion exactly where the user left it.
+var LEGACY_ANIMATION = /^hl\.animation\(.*\)[ \t]*$/
+
+function hasLegacyAnimations(text) {
+  var split = splitBlock(text)
+  if (!split.found || split.body.indexOf(SPEED_GLOBAL) !== -1) return false
+  var lines = split.body.split("\n")
+  for (var i = 0; i < lines.length; i++) if (LEGACY_ANIMATION.test(lines[i])) return true
+  return false
+}
+
+function migrateAnimationsBlock(text, multiplier) {
+  var source = String(text || "")
+  var rendered = renderAnimations(multiplier)
+  if (!rendered || !hasLegacyAnimations(source)) return source
+  var split = splitBlock(source)
+  var kept = []
+  var placed = false
+  var lines = split.body.split("\n")
+  for (var i = 0; i < lines.length; i++) {
+    if (!LEGACY_ANIMATION.test(lines[i])) { kept.push(lines[i]); continue }
+    if (!placed) { kept.push(rendered); placed = true }
+  }
+  return split.before + BEGIN_FENCE + kept.join("\n") + END_FENCE + split.after
+}
+
 function parseToggles(stdout) {
-  var result = { shipped: [], active: [], locks: {} }
+  var result = { shipped: [], active: [], locks: {}, errors: [] }
   var current = ""
   var lines = String(stdout || "").split("\n")
   for (var i = 0; i < lines.length; i++) {
     var f = lines[i].split("\t")
     if (f[0] === "shipped" && f[1]) result.shipped.push(f[1])
     else if (f[0] === "active" && f[1]) { current = f[1]; result.active.push(current) }
+    else if (f[0] === "error" && f[1]) result.errors.push({ name: f[1], message: f.slice(2).join(" ") })
     else if (f[0] === "k" && f.length >= 4 && current) result.locks[f[1]] = current
+    // A preset that sets every window's opacity loads after Omaland's media
+    // pin, and a plain opacity rule after an override clears it (4.6 Glassy).
+    else if (f[0] === "w" && f[1] === ".*" && current) result.locks[OPAQUE_MEDIA_KEY] = current
   }
   return result
 }

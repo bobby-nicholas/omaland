@@ -71,8 +71,15 @@ both files exactly.
 **Reading state back** is done by Lua, not by a parser. `read.lua` runs the
 block against recording stubs for `hl` and `o` and reports what it set, so the
 block stays pure Lua with no state comments, and a hand-edit that breaks the
-syntax gets a real error instead of being silently misread. Needs `lua`, which
-`hyprland` already depends on.
+syntax gets a real error instead of being silently misread. A helper Omarchy
+adds later, which `read.lua` has no stub for, is read as a no-op rather than
+stopping the read. Needs `lua`, which `hyprland` already depends on.
+
+**Animation speed is a multiplier over Omarchy's own animations**, not a list
+of speeds. The block sets `omaland_animation_speed` and runs Omarchy's shipped
+animations again, scaled by it, each time Hyprland loads. When an Omarchy
+release retimes its animations (4.6 made them a fifth faster), you get the new
+timings at your multiplier, with nothing to rewrite.
 
 **Live preview** uses `hyprctl eval` (Hyprland's Lua parser rejects `hyprctl
 keyword`), handed the same Lua that gets written on release, so preview and
@@ -87,13 +94,16 @@ every preview and save, so the whole interface tracks the sliders, not just the
 windows.
 
 **Omarchy's Appearance presets win, and Omaland says so.** Window Corners,
-Window Gaps Off, Glassy windows or bar, Animations Off and the default
+Window Gaps Off, Glassy windows, bar or dock, Animations Off and the default
 Workspace Layout are files Omarchy loads after `looknfeel.lua`, so whatever
 they set beats Omaland's block. While one is on, the options it holds are
 locked in Omaland, show the live value, and name the menu item that holds
 them; switch it back there and your Omaland values return untouched. Which
 options a preset holds is read from Omarchy's own copy of the preset, never
-from a list kept here, so new presets are covered as Omarchy adds them.
+from a list kept here, so new presets are covered as Omarchy adds them. On
+Omarchy 4.6 the dock turns its glass on by default (**Appearance › Dock › Dock
+Background**, Auto or Glassy), and with it Omarchy's blur settings; pick Clear
+there to get your own blur back.
 
 **The launcher entry** is installed by the plugin, because Omarchy has no
 install hook. Enabling writes `~/.local/share/applications/omaland.desktop`;
@@ -105,8 +115,8 @@ third-party plugins, and a file's own URL works on every version.
 
 **Full opacity** clears Omarchy's `opacity = "0.985 0.96"` rule, which
 multiplies with the opacity sliders, so without it 100% still renders at
-0.985. On Omarchy 4.5 the switch *is* **Appearance › Window Opacity ›
-Opaque**: Omaland drives Omarchy's own command, so the Omarchy menu agrees and
+0.985. On Omarchy 4.5 and later the switch *is* **Appearance › Windows ›
+Window Opacity › Opaque**: Omaland drives Omarchy's own command, so the Omarchy menu agrees and
 floating workspaces keep their windows solid. On 4.0 it writes the rule
 itself.
 
@@ -115,20 +125,25 @@ be solid, because the sliders multiply into every window. Omaland keeps no app
 list of its own; it follows Omarchy's tags, and the block asks at load time
 which model the installed Omarchy uses, so it stays right across an upgrade:
 
-- **4.5:** apps are opaque unless Omarchy makes them see-through (terminals,
-  and anything you add with `o.transparent_window("my-app")` in
+- **4.5 and later:** apps are opaque unless Omarchy makes them see-through
+  (terminals, and anything you add with `o.transparent_window("my-app")` in
   `looknfeel.lua`, or with Super + Backspace). The sliders reach only those.
 - **4.0:** video players, image viewers, games, VMs and picture-in-picture,
   the apps Omarchy exempts from its translucency, ignore the sliders.
 
 It is on by default and writes nothing until a slider drops below 100%. The
-windows are pinned with `override`, so the sliders skip them.
+windows are pinned with `override`, so the sliders skip them. Glassy windows
+on Omarchy 4.6 fade every window, which takes precedence; the switch says so
+while Glassy is on.
 
 **Blocks from older Omaland versions are updated once, automatically.** Omaland
 versions from before Omarchy 4.5 wrote media rules that pin every window on
 4.5, and a Full opacity rule that undoes floating workspaces' opacity. When the
 plugin loads it rewrites just those lines of its own block, and carries Full
 opacity over as Omarchy's Opaque mode unless you already chose a mode there.
+Animation speeds written out one by one, as Omaland did before Omarchy 4.6,
+become the multiplier they work out to against the Omarchy installed, so the
+motion stays exactly as it was.
 
 <details>
 <summary>Reaching it from the Omarchy menu as well</summary>

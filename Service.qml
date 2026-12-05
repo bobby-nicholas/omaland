@@ -11,9 +11,10 @@ import "LuaConfig.js" as LuaConfig
 // Only a file carrying the X-Omaland-Managed marker is written or deleted.
 //
 // It also brings blocks written by earlier Omaland versions in line with the
-// Omarchy now installed (LuaConfig.migrateWindowsBlock), here rather than in the
-// panel so an `omarchy plugin update` fixes the desktop without the panel
-// being opened. Only Omaland's own lines between its fences change.
+// Omarchy now installed (LuaConfig.migrateWindowsBlock, migrateAnimationsBlock),
+// here rather than in the panel so an `omarchy plugin update` fixes the desktop
+// without the panel being opened. Only Omaland's own lines between its fences
+// change.
 QtObject {
   id: root
 
@@ -72,6 +73,47 @@ QtObject {
     }
     // Detached, so a shell restart or plugin reload mid-way can't cut it short.
     onSaved: Quickshell.execDetached(["sh", "-c", root.applyScript, "sh", root.removedFullOpacity ? "1" : "0"])
+  }
+
+  // Animation speeds written outright by an earlier Omaland become the global
+  // multiplier, measured against Omarchy's shipped set as installed now, so the
+  // motion stays as it is and follows Omarchy's own timings from here on. The
+  // speeds come out the same, so nothing needs reloading.
+  readonly property string readLua: Paths.fromUrl(Qt.resolvedUrl("read.lua"))
+  property string looknfeelBefore: ""
+
+  property FileView looknfeelFile: FileView {
+    path: root.readLua !== "" ? Quickshell.env("HOME") + "/.config/hypr/looknfeel.lua" : ""
+    printErrors: false
+    atomicWrites: true
+    onLoaded: {
+      var current = text()
+      if (!LuaConfig.hasLegacyAnimations(current)) return
+      root.looknfeelBefore = current
+      root.animationReader.command = ["sh", "-c",
+        'lua "$1" "$2" || exit 1; printf "\n--- block\n"; lua "$1" -e "$3"',
+        "sh", root.readLua, root.omarchyRoot + "/default/hypr/looknfeel.lua",
+        LuaConfig.splitBlock(current).body]
+      root.animationReader.running = true
+    }
+  }
+
+  property Process animationReader: Process {
+    environment: ({ OMARCHY_PATH: root.omarchyRoot })
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var parts = String(text || "").split("\n--- block\n")
+        if (parts.length !== 2) return
+        var baseline = LuaConfig.parseHarness(parts[0]).animations
+        var speed = LuaConfig.animationSpeedFrom(LuaConfig.parseHarness(parts[1]).animations, baseline)
+        if (speed === undefined) return
+        // Edited since it was read: leave it for the next start.
+        if (root.looknfeelFile.text() !== root.looknfeelBefore) return
+        var migrated = LuaConfig.migrateAnimationsBlock(root.looknfeelBefore, speed)
+        if (migrated !== root.looknfeelBefore) root.looknfeelFile.setText(migrated)
+      }
+    }
   }
 
   // Full opacity carries over as Omarchy's Opaque mode unless the user already
