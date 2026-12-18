@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // One editable option: name and description left, control right, so a slider,
@@ -21,8 +22,8 @@ Item {
   property string lockedBy: ""
   readonly property bool locked: lockedBy !== ""
   property bool hasCursor: false
-  property color foreground: Color.foreground
-  property color accent: Color.accent
+  property color foreground: Commons.Color.foreground
+  property color accent: Commons.Color.accent
   property string fontFamily: Style.font.family
 
   signal edited(var value)

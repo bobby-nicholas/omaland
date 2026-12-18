@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Schema.js" as Schema
 import "LuaConfig.js" as LuaConfig
@@ -62,10 +63,10 @@ Item {
   property bool previewPending: false
   property bool selfWrite: false
 
-  property color background: Color.menu.background
-  property color foreground: Color.menu.text
-  property color accent: Color.accent
-  property color scrim: Color.menu.scrim
+  property color background: Commons.Color.menu.background
+  property color foreground: Commons.Color.menu.text
+  property color accent: Commons.Color.accent
+  property color scrim: Commons.Color.menu.scrim
   property string fontFamily: Style.font.menuFamily
 
   readonly property var section: Schema.SECTIONS[Math.max(0, Math.min(Schema.SECTIONS.length - 1, sectionIndex))]
@@ -684,7 +685,7 @@ Item {
       height: Math.min(Style.space(620), window.height - Style.gapsOut * 4)
       radius: Style.cornerRadius
       color: root.background
-      borderSpec: Border.surfaceSpec("menu", "border", Color.menu.border, Math.max(1, Style.space(2)))
+      borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, Math.max(1, Style.space(2)))
       padding: Style.spacing.panelPadding
 
       MouseArea { anchors.fill: parent; onClicked: {} }
@@ -947,7 +948,7 @@ Item {
               return "↑↓ kj row · ←→ hl adjust · Tab section · Backspace reset · Esc close"
                 + "   —   border colors stay with your theme"
             }
-            color: root.errorText !== "" ? Color.urgent : Qt.darker(root.foreground, 1.6)
+            color: root.errorText !== "" ? Commons.Color.urgent : Qt.darker(root.foreground, 1.6)
             font.family: root.fontFamily
             font.pixelSize: Style.font.caption
             elide: Text.ElideRight
